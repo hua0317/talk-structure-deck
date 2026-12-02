@@ -398,6 +398,101 @@ IMG_CT = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
           ".gif": "image/gif"}
 
 
+# ------------------------------------------------- paper page snapshots
+def render_pdf_page(pdf_path, page_no, out_png, dpi=150):
+    """Rasterize one PDF page (pdftoppm -> PyMuPDF). Returns path or None."""
+    from shutil import which
+    exe = which("pdftoppm")
+    if exe:
+        try:
+            prefix = out_png[:-4] if out_png.endswith(".png") else out_png
+            r = subprocess.run([exe, "-f", str(page_no), "-l", str(page_no),
+                                "-r", str(dpi), "-png", "-singlefile",
+                                pdf_path, prefix],
+                               capture_output=True, timeout=180)
+            out = prefix + ".png"
+            if r.returncode == 0 and os.path.isfile(out):
+                return out
+        except Exception as exc:
+            eprint("[build] pdftoppm page render failed: %s" % exc)
+    try:
+        import fitz
+        doc = fitz.open(pdf_path)
+        if 1 <= page_no <= len(doc):
+            mat = fitz.Matrix(dpi / 72.0, dpi / 72.0)
+            doc[page_no - 1].get_pixmap(matrix=mat).save(out_png)
+            doc.close()
+            if os.path.isfile(out_png):
+                return out_png
+        doc.close()
+    except Exception as exc:
+        eprint("[build] pymupdf page render failed: %s" % exc)
+    return None
+
+
+def make_snapshotter(parsed_dir, outdir):
+    """Return fn(figure_ref) -> (png_path, caption_info) or None.
+
+    Maps a figure/table reference to the PDF page carrying its caption and
+    rasterizes that page once (cached). Provenance is exact by construction:
+    the snapshot is the real paper page containing the referenced item.
+    """
+    caps = read_json(os.path.join(parsed_dir, "captions.json"),
+                     default={}) or {}
+    sources = read_json(os.path.join(parsed_dir, "sources.json"),
+                        default=[]) or []
+    materials = read_json(os.path.join(parsed_dir, "materials.json"),
+                          default=[]) or []
+    # fulltext basename -> original pdf path
+    ft2pdf = {}
+    for s in sources:
+        ft = s.get("fulltext")
+        if not ft:
+            continue
+        base = os.path.basename(ft)
+        for m in materials:
+            if m.get("rel") == s.get("file") and m.get("ext") == ".pdf":
+                ft2pdf[base] = m["path"]
+                break
+    label2loc = {}
+    for ft, items in caps.items():
+        for c in items:
+            label2loc[norm_ws(c.get("label", "")).lower()] = (
+                ft, int(c.get("page") or 1))
+    snap_dir = os.path.join(outdir, "snapshots")
+    cache = {}
+
+    def norm_ref(fr):
+        key = norm_ws(re.sub(r"^(图|表)\s*",
+                             lambda m: {"图": "figure",
+                                        "表": "table"}[m.group(1)] + " ",
+                             fr)).lower()
+        return re.sub(r"^fig\.", "figure", key)
+
+    def snapshot(figure_ref):
+        loc = label2loc.get(norm_ref(figure_ref))
+        if not loc:
+            return None
+        ft, page_no = loc
+        pdf = ft2pdf.get(ft)
+        if not pdf or not os.path.isfile(pdf):
+            return None
+        key = (pdf, page_no)
+        if key not in cache:
+            os.makedirs(snap_dir, exist_ok=True)
+            out = os.path.join(snap_dir, "snap_%s_p%d.png"
+                               % (re.sub(r"\W+", "_", os.path.basename(pdf))
+                                  [:24], page_no))
+            cache[key] = render_pdf_page(pdf, page_no, out)
+        png = cache[key]
+        if png and os.path.isfile(png):
+            return png, {"source_pdf": os.path.basename(pdf),
+                         "page": page_no, "ref": figure_ref}
+        return None
+
+    return snapshot
+
+
 # ------------------------------------------------------------- page build
 LABELS = {
     "zh": {"backup_prefix": "备答｜", "fig_head": "图表引用",
@@ -420,8 +515,7 @@ def frac(v, total):
 
 
 def build_page_shapes(page, idx, n_pages, sldsz, fonts, images_dir,
-                      media, lang):
-    """Return (shapes_xml_list, image_rel_targets) for one plan page."""
+                      media, lang, snapshot_fn=None):
     latin, ea = fonts
     W, H = sldsz
     L = LABELS["zh" if lang == "zh-CN" else "en"]
@@ -455,7 +549,10 @@ def build_page_shapes(page, idx, n_pages, sldsz, fonts, images_dir,
     # body + optional image column
     has_img = bool(page.get("image") and page["image"].get("path")
                    and os.path.isfile(page["image"]["path"]))
-    body_w = 0.60 if (has_img or figrefs) else 0.925
+    snap = None
+    if not has_img and figrefs and snapshot_fn is not None:
+        snap = snapshot_fn(figrefs[0])
+    body_w = 0.60 if (has_img or snap or figrefs) else 0.925
     body_chars = sum(len(b) for b in body)
     bsz = 1400 if body_chars <= 420 else (1200 if body_chars <= 560 else 1100)
     paras = []
@@ -497,6 +594,35 @@ def build_page_shapes(page, idx, n_pages, sldsz, fonts, images_dir,
                     [para_xml([run_xml(cap, 1000, '<a:srgbClr val="595959"/>',
                                        latin, ea, lang)])]))
                 sid += 1
+    elif snap:
+        png, info = snap
+        box = (frac(0.655, W), frac(0.262, H), frac(0.3075, W),
+               frac(0.50, H))
+        wh = image_size(png)
+        x, y, cx, cy = box
+        if wh and wh[0] and wh[1]:
+            scale = min(cx / wh[0], cy / wh[1])
+            cx, cy = int(wh[0] * scale), int(wh[1] * scale)
+            x = box[0] + (box[2] - cx) // 2
+            y = box[1] + (box[3] - cy) // 2
+        media.append((png, ".png"))
+        rid = "rId%d" % (10 + len(media))
+        shapes.append(pic_xml(sid, "FigureSnapshot %d" % idx, rid,
+                              x, y, cx, cy))
+        images_dir.append((rid, os.path.basename(png)))
+        sid += 1
+        if lang == "zh-CN":
+            cap = ("%s：源论文 %s p.%d 整页快照"
+                   % (info["ref"], info["source_pdf"], info["page"]))
+        else:
+            cap = ("%s: full-page snapshot of %s p.%d"
+                   % (info["ref"], info["source_pdf"], info["page"]))
+        shapes.append(textbox_xml(
+            sid, "SnapshotCaption", box[0], frac(0.775, H), box[2],
+            frac(0.09, H),
+            [para_xml([run_xml(cap, 950, '<a:srgbClr val="595959"/>',
+                               latin, ea, lang)])]))
+        sid += 1
     elif figrefs:
         lines = [para_xml([run_xml(L["fig_head"], 1200,
                                    '<a:schemeClr val="tx1"/>', latin, ea,
@@ -615,10 +741,21 @@ def build(plan, parsed_dir, outdir):
     media = []
     slide_parts, notes_parts = [], []
     manifest_pages = []
+    snapshot_fn = None
+    if (plan.get("options") or {}).get("snapshot_figures", True):
+        snapshot_fn = make_snapshotter(parsed_dir, outdir)
+    snaps_used = []
+    page_media_idx = []
     for i, pg in enumerate(pages, start=1):
         img_rels = []
+        mstart = len(media)
         shapes = build_page_shapes(pg, i, len(pages), sldsz, fonts,
-                                   img_rels, media, lang)
+                                   img_rels, media, lang,
+                                   snapshot_fn=snapshot_fn)
+        page_media_idx.append(list(range(mstart, len(media))))
+        if any(s.startswith("FigureSnapshot") for s in
+               re.findall(r'name="([^"]+)"', "".join(shapes))):
+            snaps_used.append(pg.get("id"))
         slide_parts.append(slide_xml(shapes))
         notes_parts.append(notes_xml(notes_paras(pg, i, fonts, lang)))
         manifest_pages.append({
@@ -635,7 +772,12 @@ def build(plan, parsed_dir, outdir):
     change = {"ts": now_iso(), "mode": None, "template": None,
               "replaced_slides": 0, "planned_slides": len(pages),
               "layout_used": layout_part, "fonts": {"latin": latin, "ea": ea,
-              "source": font_note}, "slide_size_emu": sldsz, "actions": []}
+              "source": font_note}, "slide_size_emu": sldsz,
+              "figure_snapshots": snaps_used, "actions": []}
+    if snaps_used:
+        change["actions"].append(
+            "embedded full-page paper snapshots for figure refs on pages: "
+            + ", ".join(snaps_used))
 
     if tentry and tentry.get("ok"):
         # ---------------- template clone mode ----------------
@@ -885,10 +1027,9 @@ def build(plan, parsed_dir, outdir):
                               open(mpath, "rb").read())
 
     # fix slide image relationships: build_page_shapes assigned rIds as
-    # rId(10+len(media-at-the-time)); recompute per slide deterministically.
-    # Simpler contract: images are per-slide, rIds start at rId10 per slide.
-    # Re-write slide rels + media per slide to honor that contract.
-    _fix_image_rels(deck, pages, media)
+    # rId(10 + global media index); add those relationships to each slide
+    # that actually embeds media (material images and paper snapshots).
+    _fix_image_rels(deck, page_media_idx, media)
 
     write_json(os.path.join(outdir, "deck_manifest.json"), {
         "deck": deck, "slide_size_emu": sldsz, "fonts": {"latin": latin,
@@ -910,12 +1051,12 @@ def build(plan, parsed_dir, outdir):
     return deck
 
 
-def _fix_image_rels(deck, pages, media):
-    """Ensure each slide with images has correct rels and media parts.
+def _fix_image_rels(deck, page_media_idx, media):
+    """Add image relationships for slides that embed media.
 
-    build_page_shapes numbers image rIds as rId(10 + global media index).
-    Media parts are written with the same global index, so we only need to
-    add the image relationships to the slides that use them.
+    build_page_shapes numbers image rIds as rId(10 + global media index);
+    media parts are written with the same global index (imageN = index+1).
+    page_media_idx[i] lists the global media indices used by slide i+1.
     """
     if not media:
         return
@@ -923,30 +1064,18 @@ def _fix_image_rels(deck, pages, media):
     names = zin.namelist()
     data = {n: zin.read(n) for n in names}
     zin.close()
-    # global media index per page (plan order)
-    gidx = 0
-    page_media = []
-    for pg in pages:
-        img = pg.get("image") or {}
-        p = img.get("path")
-        ext = os.path.splitext(p or "")[1].lower()
-        if p and os.path.isfile(p) and ext in IMG_CT:
-            page_media.append(gidx)
-            gidx += 1
-        else:
-            page_media.append(None)
-    for i, g in enumerate(page_media, start=1):
-        if g is None:
-            continue
-        rels_name = "ppt/slides/_rels/slide%d.xml.rels" % i
-        xml = data[rels_name].decode("utf-8")
-        rid = "rId%d" % (10 + g)
-        if 'Id="%s"' % rid not in xml:
-            xml = xml.replace("</Relationships>",
-                              '<Relationship Id="%s" Type="%s/image" '
-                              'Target="../media/image%d%s"/></Relationships>'
-                              % (rid, R, g + 1, media[g][1]))
-            data[rels_name] = xml.encode("utf-8")
+    for i, glist in enumerate(page_media_idx, start=1):
+        for g in glist:
+            rels_name = "ppt/slides/_rels/slide%d.xml.rels" % i
+            xml = data[rels_name].decode("utf-8")
+            rid = "rId%d" % (10 + g)
+            if 'Id="%s"' % rid not in xml:
+                xml = xml.replace(
+                    "</Relationships>",
+                    '<Relationship Id="%s" Type="%s/image" '
+                    'Target="../media/image%d%s"/></Relationships>'
+                    % (rid, R, g + 1, media[g][1]))
+                data[rels_name] = xml.encode("utf-8")
     tmp = deck + ".tmp"
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
         for n in names:
