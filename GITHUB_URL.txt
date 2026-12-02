@@ -1,0 +1,2 @@
+https://github.com/hua0317/talk-structure-deck
+本仓库根目录即本题作品全部内容：SKILL.md 为 Skill 本体，使用与方法说明见 README.md，脚本在 scripts/，叙事模板与清单在 templates/，规范与失败分析在 docs/，示例在 examples/。
