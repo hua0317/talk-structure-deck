@@ -42,6 +42,7 @@ Usage:
       --answers /app/work/answers.json --outdir /app/output \
       [--include file ...]
 """
+import glob
 import os
 import shutil
 import sys
@@ -124,7 +125,11 @@ def build(case_path, answers_path, outdir, includes=None):
                 % str(ev.get("claim", ev))[:120])
     os.makedirs(outdir, exist_ok=True)
     copied = []
+    expanded = []
     for src in includes or []:
+        hits = sorted(glob.glob(src)) if glob.has_magic(src) else [src]
+        expanded.extend(hits if hits else [src])
+    for src in expanded:
         if os.path.isfile(src):
             dst = os.path.join(outdir, os.path.basename(src))
             shutil.copyfile(src, dst)
