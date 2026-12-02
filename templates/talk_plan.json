@@ -1,0 +1,48 @@
+{
+ "case_id": "<从 /input/case.json 复制>",
+ "version": 1,
+ "goal": "<一句可检查的汇报目标，如：让答辩委员会认可方法创新性并理解适用边界>",
+ "report_type": "defense",
+ "audience": {
+  "profile": "<听众画像，如：答辩委员会，熟悉领域但不了解本工作细节>",
+  "prior_knowledge": "<听众先验知识>",
+  "concerns": ["<预判质疑 1>", "<预判质疑 2>"],
+  "terminology_scope": "<术语解释范围>"
+ },
+ "constraints": {
+  "duration_min": 12,
+  "slide_count": 8,
+  "language": "zh",
+  "slide_count_includes_backup": false
+ },
+ "template_path": null,
+ "pages": [
+  {
+   "id": "p01", "role": "title",
+   "title": "<汇报题目>", "claim": "",
+   "body": [], "figure_refs": [], "image": null,
+   "evidence": [],
+   "notes": "<讲法：一句话开场，不读标题>",
+   "time_sec": 30
+  },
+  {
+   "id": "p02", "role": "problem",
+   "title": "<页标题>",
+   "claim": "<本页唯一主张，一句话，≤160 字符>",
+   "body": ["<要点，≤120 字符，最多 6 条>"],
+   "figure_refs": ["Figure 1"],
+   "image": null,
+   "evidence": [
+    {"source_file": "fulltext_1.md", "locator": "p2 Introduction",
+     "quote": "<来源全文中的逐字片段>", "strength": "established"}
+   ],
+   "notes": "<讲法：怎么开场、在哪停顿、强调什么>",
+   "time_sec": 90
+  }
+ ],
+ "qa": [
+  {"question": "<预判追问>", "answer_points": ["<口径一致的回答要点>"],
+   "slide_ref": "p02"}
+ ],
+ "uncertainties": []
+}
