@@ -137,8 +137,12 @@ python3 $SK/scripts/export_deck.py --deck /app/work/deck/deck.pptx \
 - `deck.pptx`：可编辑演示文件。有模板/起始稿时走克隆模式——母版、
   版式、主题字体、页面尺寸保留，原稿备份为 `original_deck_backup.pptx`；
   无模板时生成干净默认 16:9 稿并记录。每页含标题框、主张横幅、正文
-  要点、图表占位框或嵌入图、自动生成的证据页脚、页码与计时；备注写进
-  真实 notesSlide（含页码与计时标记）。
+  要点、图表区、自动生成的证据页脚、页码与计时；备注写进真实
+  notesSlide（含页码与计时标记）。图表区按三级回退处理：材料提供的
+  图文件按原比例嵌入 → 无图文件但有 figure_refs 时自动用 pdftoppm/
+  PyMuPDF 把**被引用图表所在的论文原页快照**嵌入（注明来源页，溯源
+  精确）→ 快照不可用时才用图表占位框。快照可在 plan 的
+  `options.snapshot_figures: false` 关闭。
 - `deck_manifest.json`：页↔slide 部件映射（核对与复核共用）。
 - `evidence_map.json`：**页级证据映射交付物**（每页主张→逐字证据/定位/
   图表引用，外加 QA 预演）。
@@ -178,10 +182,11 @@ python3 $SK/scripts/check_deck.py --plan /app/work/talk_plan.json \
 
 **门禁规则：`status: pass`（退出码 0）才允许把结果写入 `result.json`
 的 `result` 字段并复制到 `/app/output/`。** 未通过：修复后重跑
-build_deck → export_deck → check_deck；预算耗尽仍无法通过时，
-`result.json` 保持 `status: partial`，在 `uncertainties` 如实列出剩余
-errors，绝不把未通过核对的稿子当作正式结果。导出工具链整体缺失属于
-环境限制：保留 error 记录、status 记 partial、uncertainties 说明。
+build_deck → export_deck → check_deck；**同一 error 修复两轮仍未消除
+时停止装饰性修复**，`result.json` 保持 `status: partial`，在
+`uncertainties` 如实列出剩余 errors，绝不把未通过核对的稿子当作正式
+结果。导出工具链整体缺失属于环境限制：保留 error 记录、status 记
+partial、uncertainties 说明。
 
 ### 4.5 重复运行一致性（可靠性要求）
 
@@ -217,6 +222,7 @@ python3 $SK/scripts/build_result.py --case /input/case.json \
     --answers /app/work/answers.json --outdir /app/output \
     --include /app/work/deck/deck.pptx \
     --include /app/work/deck/deck.pdf \
+    --include "/app/work/deck/page-*.png" \
     --include /app/work/talk_plan.json \
     --include /app/work/deck/evidence_map.json \
     --include /app/work/check/check_report.json \
@@ -224,9 +230,9 @@ python3 $SK/scripts/build_result.py --case /input/case.json \
     --include /app/work/deck/change_records.json
 ```
 
-契约字段会同时写入 result.json 顶层与 `result` 对象。导出成功时把逐页
-PNG（page-*.png）也一并 `--include`。最后按 `templates/checklist.md`
-逐项自查。
+契约字段会同时写入 result.json 顶层与 `result` 对象；`--include` 支持
+glob（逐页 PNG 预览必须入包，缺失时检查清单最后一项会拦下）。最后按
+`templates/checklist.md` 逐项自查。
 
 ## 异常处置
 
