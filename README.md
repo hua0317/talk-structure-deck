@@ -89,4 +89,5 @@ python3 scripts/build_result.py --case /input/case.json \
 
 - 修改脚本后必须复跑 `python3 scripts/selfcheck.py`（正例 + 13 类负例 +
   模板克隆路径 + 重复运行指纹，全绿才可交付）。
-- 版本：v1.0（2026-12）。
+- 版本：v1.1（2026-12）：新增论文原页快照嵌入（图表区三级回退）、
+  build_result glob 入包、核对修复两轮上限、约束键名变体解析。
