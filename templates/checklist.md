@@ -31,4 +31,5 @@
 
 - [ ] talk_plan.json、evidence_map.json、check_report.json、
       export_report.json、change_records.json 均已 --include
+- [ ] 逐页渲染预览 page-*.png 已入包（导出失败时例外并已说明）
 - [ ] 模板/起始稿被替换时 original_deck_backup.pptx 已保留
