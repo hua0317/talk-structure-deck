@@ -91,8 +91,13 @@ python3 scripts/build_result.py --case /input/case.json \
 
 - 修改脚本后必须复跑 `python3 scripts/selfcheck.py`（正例 + 13 类负例 +
   模板克隆路径 + 重复运行指纹，全绿才可交付）。
-- 版本：v1.5（2026-12）：extract_case 自动生成 digest.md（开篇 + 关键段
-  + 题注），规划先读摘要而非全文，进一步压缩模型预算并稳定规划质量。
+- 版本：v2.0（2026-12）：evidence 支持 query（resolve_quotes.py 解析为
+  逐字 quote+locator，消除转写失败）、check_deck 内容质量提示（备注缺
+  讲法动词/正文无证据/QA 无数字无页码/claim 空洞措辞）、build_result
+  自动回填顶层 evidence/sources/change_log/human_confirm（result.json
+  自含可复核）。
+  v1.5：extract_case 自动生成 digest.md（开篇 + 关键段 + 题注），规划
+  先读摘要而非全文，进一步压缩模型预算并稳定规划质量。
   v1.4：公式/符号丢失检测（symbol_loss + U+FFFD 门禁）与
   snapshot_page 原页快照、材料图低清警告；异常处置对齐评分细则。
   v1.3：deck_spec 新增 §9 页面质量标准（弱 vs 强对照）与朗读自查，
