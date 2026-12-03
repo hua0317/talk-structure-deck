@@ -430,12 +430,33 @@ def main(argv):
         "notes": "",
         "change_log": []})
 
+    # symbol/formula loss scan: replacement chars or mojibake in the
+    # extracted corpus mean equations/symbols did not survive extraction -
+    # such content must be referenced (式(3), 见原文 pM) or snapshotted,
+    # never transcribed from the damaged text.
+    symbol_loss = {}
+    for ft in (s.get("fulltext") for s in sources_meta):
+        if not ft:
+            continue
+        raw = read_text(ft, default="")
+        n_bad = raw.count("�")
+        n_bad += len(re.findall(r"(?:Ã.|â€.){2,}", raw))
+        if n_bad:
+            symbol_loss[os.path.basename(ft)] = n_bad
+    if symbol_loss:
+        warnings.append(
+            "possible formula/symbol loss in extracted text %s - do not "
+            "transcribe equations from these sources; cite them by "
+            "reference (式(N)/Eq. N + page) or embed the paper page "
+            "snapshot (page field snapshot_page)" % symbol_loss)
+
     summary = {"ts": now_iso(), "case": os.path.abspath(args.case),
                "case_id": plan["case_id"],
                "contract_fields": contract_fields(case),
                "materials": len(materials), "sources": sources_meta,
                "decks": decks, "constraints": constraints,
                "caption_counts": {k: len(v) for k, v in captions.items()},
+               "symbol_loss": symbol_loss,
                "warnings": warnings}
     write_json(os.path.join(args.outdir, "summary.json"), summary)
     eprint("[extract] materials=%d sources=%d decks=%d warnings=%d"
