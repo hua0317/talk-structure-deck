@@ -49,6 +49,17 @@
    核对：schema（goal/audience.profile 为空即 error，concerns 空
    warning）。
 
+8.5. **公式或符号丢失被照抄上页**（乱码进成稿）。
+   对策：extract_case 扫描语料中的 U+FFFD 与乱码模式并写入
+   summary.json 的 symbol_loss；规范 §7 要求公式一律引用式表述
+   （"式（3)，见原文 p.M"），关键公式页用 snapshot_page 嵌入原页快照。
+   核对：deck（slide XML 含 U+FFFD 即 error）。
+
+8.6. **材料图分辨率不足仍被放大展示**。
+   对策：build_deck 嵌入时检测图像宽度 <800px，记 build 警告与
+   change_records，建议改用论文页快照；低清事实写入 uncertainties。
+   核对：deck_manifest 逐页 warnings 可复核。
+
 9. **结论强度与证据不匹配**。
    对策：每条 evidence 带 strength 受控词表；preliminary 上页必须带
    "初步"字样（规范 §6）。
@@ -69,10 +80,11 @@
 
 - 正例：合规规划通过除 exports 外全部检查（本机无 Office 渲染器时
   exports 组的失败被单独断言）；两次运行 stats 指纹一致。
-- 负例 13 类，逐类断言被对应检查捕获（退出码 1）：
+- 负例 14 类，逐类断言被对应检查捕获（退出码 1）：
   证据引用不在原文、图表编号不存在、页上数字无出处、页数不匹配、
   计时不匹配、备注缺失、备注复读正文、claim 缺失、主线乱序、QA 不足、
   非法 role、goal 为空、preliminary 证据无初步标记（结论强度失配）、
-  稿内 slide 被删（deck 组）。
+  替换字符混入成稿（公式/符号丢失，deck 组）、稿内 slide 被删
+  （deck 组）。
 - 模板路径：以 scratch 模式产物充当模板再建稿，验证克隆/适配模式保留
   页面尺寸并生成等价结构。
