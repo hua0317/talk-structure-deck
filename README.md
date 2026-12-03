@@ -91,7 +91,9 @@ python3 scripts/build_result.py --case /input/case.json \
 
 - 修改脚本后必须复跑 `python3 scripts/selfcheck.py`（正例 + 13 类负例 +
   模板克隆路径 + 重复运行指纹，全绿才可交付）。
-- 版本：v1.2（2026-12）：新增 find_quote 证据定位助手、check_deck
-  --plan-only 快速验规划、建稿后全件 XML 自校验、端到端走查案例。
+- 版本：v1.3（2026-12）：deck_spec 新增 §9 页面质量标准（弱 vs 强
+  对照）与朗读自查，SKILL 规划步骤挂接质量门禁。
+  v1.2：新增 find_quote 证据定位助手、check_deck --plan-only 快速验
+  规划、建稿后全件 XML 自校验、端到端走查案例。
   v1.1：论文原页快照嵌入（图表区三级回退）、build_result glob 入包、
   核对修复两轮上限、约束键名变体解析。
