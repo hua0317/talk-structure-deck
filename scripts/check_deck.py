@@ -70,7 +70,8 @@ def constraint_numbers(plan):
     return nums
 
 
-def check(plan, parsed_dir, deck_dir, export_report_path, outdir):
+def check(plan, parsed_dir, deck_dir, export_report_path, outdir,
+          plan_only=False):
     os.makedirs(outdir, exist_ok=True)
     errors, warnings = [], []
 
@@ -322,6 +323,14 @@ def check(plan, parsed_dir, deck_dir, export_report_path, outdir):
              "back on")
 
     # ---------------- deck ----------------
+    if plan_only:
+        stats = {"pages": len(pages), "plan_only": True}
+        report = {"status": "pass" if not errors else "fail",
+                  "errors": errors, "warnings": warnings, "stats": stats}
+        write_json(os.path.join(outdir, "check_report.json"), report)
+        eprint("[check] plan-only status=%s errors=%d warnings=%d"
+               % (report["status"], len(errors), len(warnings)))
+        return report
     deck = os.path.join(deck_dir, "deck.pptx")
     manifest = read_json(os.path.join(deck_dir, "deck_manifest.json"),
                          default=None)
@@ -435,6 +444,9 @@ def main(argv):
     ap.add_argument("--parsed", required=True)
     ap.add_argument("--deck-dir", required=True)
     ap.add_argument("--export-report", default=None)
+    ap.add_argument("--plan-only", action="store_true",
+                    help="validate only the plan (schema/constraints/"
+                         "narrative/evidence/qa); skip deck and exports")
     ap.add_argument("--outdir", required=True)
     args = ap.parse_args(argv)
     plan = read_json(args.plan, default=None)
@@ -442,7 +454,7 @@ def main(argv):
         eprint("[check] cannot read plan: %s" % args.plan)
         return 2
     report = check(plan, args.parsed, args.deck_dir, args.export_report,
-                   args.outdir)
+                   args.outdir, plan_only=args.plan_only)
     return 0 if report["status"] == "pass" else 1
 
 
