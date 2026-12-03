@@ -355,6 +355,12 @@ def check(plan, parsed_dir, deck_dir, export_report_path, outdir,
                     ET.fromstring(zf.read(n))
                 except Exception as exc:
                     err("deck", "XML parse failure in %s: %s" % (n, exc))
+            for n in slides:
+                if "�" in zf.read(n).decode("utf-8", errors="replace"):
+                    err("deck", "%s: replacement character (U+FFFD) on "
+                        "slide - formula/symbol loss leaked into the "
+                        "deck; cite the equation by reference or use "
+                        "snapshot_page" % n)
             # notes must carry page-specific content
             for i, n in enumerate(sorted(
                     notes, key=lambda x: int(re.search(r"\d+", x).group())),
