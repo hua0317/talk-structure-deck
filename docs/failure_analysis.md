@@ -29,8 +29,14 @@
 5. **讲解备注缺失或与页面重复**。
    对策：notes 字段必填且要求写讲法（开场、停顿、强调、翻页），脚本
    自动加页码与计时标记。
-   核对：narrative（notes <30 字符或与 body 复读即 error）；deck
-   （notesSlide 逐页存在且带页标记）。
+   核对：narrative（notes <30 字符或与 body 复读即 error；notes 缺讲法
+   动词给 warning 引导改写）；deck（notesSlide 逐页存在且带页标记）。
+
+5.5. **证据引文手工转写出错**（引文差一两个字，核对反复失败）。
+   对策：evidence 支持 `query` 短短语写法，resolve_quotes.py 把它换成
+   原文中真实出现的逐字片段并补 locator；有把握时也可直接贴 find_quote
+   输出的 `quote`。
+   核对：evidence（quote 逐字命中，query 解析失败即 error）。
 
 6. **导出后字体、配色、母版不合规**。
    对策：克隆模式保留母版/版式/主题/页面尺寸，字体继承模板主题；
@@ -88,3 +94,6 @@
   （deck 组）。
 - 模板路径：以 scratch 模式产物充当模板再建稿，验证克隆/适配模式保留
   页面尺寸并生成等价结构。
+- 行为断言（正例）：query→quote 解析、内容质量 warning（备注缺讲法动
+  词）、build_result 自动回填 sources/evidence/change_log 使 result.json
+  自含可复核。
