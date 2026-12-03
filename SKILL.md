@@ -90,12 +90,15 @@ python3 $SK/scripts/extract_case.py --case /input/case.json --input /input \
 - `template_info.json`：模板的页面尺寸、主题字体、版式清单与既有页数；
   存在多个 pptx 时在规划中显式选定一个并说明理由。
 - `constraints.json`：听众/时长/页数/语言解析结果。
+- `digest.md`：自动提取的开篇、摘要/结论/局限/结果/方法等关键段与
+  题注清单，每来源数千字符——规划主线先读它，不要直接打开全文。
 
 ### 2. 写汇报规划（建稿前必须完成，本 Skill 的核心）
 
-**阅读策略**：按 摘要 → 图题注 → 结论/局限段 → 方法 的顺序选读
-`fulltext_*.md`（有 `<!-- pN -->` 页码标记可跳读），其余位置用关键词定位
-后只读上下文，不要从头顺序通读。**写证据前先用定位助手拿逐字候选**：
+**阅读策略（省预算且更稳）**：先读 `summary.json` + `digest.md` 形成
+主线草稿（问题—方法—结果—局限）；只有当某页需要的细节不在 digest 中
+时，才用 `find_quote.py --query` 定位到 `fulltext_*.md` 的对应页读上下
+文。**绝不从头顺序通读全文**。**写证据前先用定位助手拿逐字候选**：
 
 ```bash
 python3 $SK/scripts/find_quote.py --parsed /app/work/parsed \
@@ -217,7 +220,7 @@ partial、uncertainties 说明。
 talk_plan.json 为唯一事实来源，渲染阶段不得新增内容；以 check_report 的
 `stats`（页数/备答页数/证据条目与命中数/QA 数/总计时）为一致性指纹，
 两次运行必须一致。可随时用 `python3 $SK/scripts/selfcheck.py` 复跑内置
-合成回归题集（正例 + 12 类负例 + 模板克隆路径，退出码正确），确认渲染
+合成回归题集（正例 + 14 类负例 + 模板克隆路径，退出码正确），确认渲染
 与核对脚本本身行为稳定。
 
 ### 5. 组装结果
