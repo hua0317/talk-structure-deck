@@ -86,7 +86,28 @@ def dehyph(text):
     return re.sub(r"(?<=[A-Za-z])-\s+(?=[A-Za-z])", "", text)
 
 
-NUM_TOKEN_RE = re.compile(r"-?\d+\.?\d*(?:[eE][+-]?\d+)?")
+NUM_TOKEN_RE = re.compile(r"-?\d+\.?\d*(?:[eE][+-]?\d)?")
+
+PAGE_MARK_RE = re.compile(r"<!--\s*p(\d+)\s*-->")
+
+
+def resolve_quote(norm_corpus_text, query, window=240):
+    """Locate a verbatim query inside a whitespace-normalized corpus text
+    and return (quote_snippet, locator). locator is 'pN' from the nearest
+    <!-- pN --> marker before the match, else None. Returns (None, None)
+    when the query does not occur verbatim."""
+    q = norm_ws(query)
+    if not q:
+        return None, None
+    idx = norm_corpus_text.find(q)
+    if idx < 0:
+        return None, None
+    page = None
+    for m in PAGE_MARK_RE.finditer(norm_corpus_text[:idx]):
+        page = int(m.group(1))
+    a = max(0, idx - window // 2)
+    b = min(len(norm_corpus_text), idx + len(q) + window // 2)
+    return norm_corpus_text[a:b], ("p%d" % page if page else None)
 
 
 def number_in_text(value, normalized_text):
