@@ -95,7 +95,17 @@ python3 $SK/scripts/extract_case.py --case /input/case.json --input /input \
 
 **阅读策略**：按 摘要 → 图题注 → 结论/局限段 → 方法 的顺序选读
 `fulltext_*.md`（有 `<!-- pN -->` 页码标记可跳读），其余位置用关键词定位
-后只读上下文，不要从头顺序通读。
+后只读上下文，不要从头顺序通读。**写证据前先用定位助手拿逐字候选**：
+
+```bash
+python3 $SK/scripts/find_quote.py --parsed /app/work/parsed \
+    --query "关键词或短语"        # 返回逐字片段 + 页码定位
+python3 $SK/scripts/find_quote.py --parsed /app/work/parsed \
+    --verify "准备写入的引文"     # 退出码 0 = 逐字命中
+```
+
+quote 一律从 find_quote 的输出中选取，凭记忆写的引文是核对失败的首要
+原因。
 
 按 `/app/work/talk_plan.json` 骨架填写（schema 与全部字段约定见
 `docs/deck_spec.md`；页序骨架可直接从
@@ -122,6 +132,18 @@ qa[]，避免单次输出截断。要点：
 - 可选 `image`：材料提供了图文件（PNG/JPG）且该页要讲它时，给
   `{"path": "<绝对路径>", "caption": "..."}`，脚本按原比例嵌入；未提供
   图文件时不得编造图片，用图表占位框 + figure_refs。
+
+### 2.5 先验规划（便宜的关键一步）
+
+```bash
+python3 $SK/scripts/check_deck.py --plan /app/work/talk_plan.json \
+    --parsed /app/work/parsed --deck-dir /app/work/deck \
+    --plan-only --outdir /app/work/check_plan
+```
+
+`--plan-only` 只验 schema/约束/叙事/证据/QA 五组，**退出码 0 才允许
+进入建稿**——证据不逐字、页数/计时不符、主线乱序、QA 不足都在这一步
+拦住，修复不用付出建稿与导出的代价。
 
 ### 3. 建稿与导出（各一条命令，可重复）
 
@@ -267,6 +289,7 @@ glob（逐页 PNG 预览必须入包，缺失时检查清单最后一项会拦�
 
 - `scripts/extract_case.py`：案例清点 + 来源全文/题注/模板信息提取 +
   约束解析 + stub result.json + 规划骨架。
+- `scripts/find_quote.py`：证据定位助手（逐字候选检索 + 引文命中验证）。
 - `scripts/build_deck.py`：talk_plan.json → 模板克隆/默认建稿 → 可编辑
   PPTX（主张横幅、图表占位/嵌入、证据页脚、真实备注页、备答页）。
 - `scripts/export_deck.py`：PPTX → PDF → 逐页 PNG 探测链导出（soffice →
@@ -290,6 +313,8 @@ glob（逐页 PNG 预览必须入包，缺失时检查清单最后一项会拦�
   模式、页面元素、时间与页数规则）。
 - `docs/failure_analysis.md`：基础 Agent 在本题上的高频失败模式、对策与
   回归题集。
+- `docs/case_walkthrough.md`：端到端合成走查案例（教学示意，含复核者
+  独立验证方法）。
 - `examples/minimal_example.md`：最小调用示例（示意输出，非正式案例
   结果）。
 - `README.md`：使用与方法说明（依赖、调用步骤、适用范围、限制）。
