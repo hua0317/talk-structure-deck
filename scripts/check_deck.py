@@ -34,7 +34,8 @@ import zipfile
 import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import eprint, norm_ws, read_json, read_text, write_json
+from common import (eprint, norm_ws, read_json, read_text, write_json,
+                    resolve_quote)
 
 ROLES = ["title", "agenda", "background", "problem", "gap", "method",
          "result", "comparison", "limitation", "conclusion", "outlook",
@@ -110,8 +111,10 @@ def check(plan, parsed_dir, deck_dir, export_report_path, outdir,
             if not ev.get("source_file"):
                 err("schema", "page %s evidence %d: missing source_file"
                     % (pid, j))
-            if not norm_ws(ev.get("quote", "")):
-                err("schema", "page %s evidence %d: empty quote" % (pid, j))
+            if not norm_ws(ev.get("quote", "")) and not norm_ws(
+                    ev.get("query", "")):
+                err("schema", "page %s evidence %d: empty quote/query"
+                    % (pid, j))
             st = ev.get("strength")
             if st and st not in STRENGTHS:
                 err("schema", "page %s evidence %d: strength '%s' not in %s"
@@ -217,12 +220,43 @@ def check(plan, parsed_dir, deck_dir, export_report_path, outdir,
                     "notes must add delivery guidance, not repeat the page"
                     % p.get("id"))
 
+    # ---------------- content-quality guidance (warnings only) --------
+    DELIVERY = ("讲", "指", "翻", "停", "强调", "提问", "报", "说明", "解释",
+                "回顾", "停顿", "展示", "读出", "提及", "开场", "收束", "点出",
+                "say", "point", "pause", "refer", "turn", "emphasize",
+                "highlight", "state", "report", "explain", "ask", "flip",
+                "open", "close", "anchor", "walk", "stress", "invite")
+    VAGUE = ("本文介绍", "本报告", "概述", "总结如下", "介绍本文", "主要内容",
+             "introduces", "overview", "this paper presents", "summary of",
+             "in this talk we", "the following sections")
+    for p in pages:
+        if p.get("role") == "title":
+            continue
+        body = p.get("body") or []
+        if body and not (p.get("evidence") or []):
+            warn("narrative", "page %s: body has claims but no evidence "
+                 "item - add one evidence line or trim the claim"
+                 % p.get("id"))
+        notes = norm_ws(p.get("notes", ""))
+        if notes and not any(v in notes.lower() for v in DELIVERY):
+            warn("narrative", "page %s: notes lack a delivery verb "
+                 "(讲/指/停/翻/强调/say/point...) - write how to deliver, "
+                 "not what the page says" % p.get("id"))
+        claim = norm_ws(p.get("claim", ""))
+        for v in VAGUE:
+            if v.lower() in claim.lower():
+                warn("narrative", "page %s: claim uses vague filler '%s' - "
+                     "restate as one checkable conclusion" % (p.get("id"), v))
+                break
+
     # ---------------- evidence ----------------
     hits = misses = 0
     for p in pages:
         for j, ev in enumerate(p.get("evidence") or []):
-            sf, q = ev.get("source_file", ""), norm_ws(ev.get("quote", ""))
-            if not sf or not q:
+            sf = ev.get("source_file", "")
+            q = norm_ws(ev.get("quote", ""))
+            query = norm_ws(ev.get("query", ""))
+            if not sf or (not q and not query):
                 continue  # already reported in schema
             tgt = None
             for fn, text in corpus.items():
@@ -242,8 +276,18 @@ def check(plan, parsed_dir, deck_dir, export_report_path, outdir,
                     % (p.get("id"), j, sf, sorted(corpus)))
                 misses += 1
                 continue
-            if q in tgt:
+            if q and q in tgt:
                 hits += 1
+            elif query:
+                snippet, loc = resolve_quote(tgt, query)
+                if snippet:
+                    hits += 1
+                    ev.setdefault("resolved_from_query", query)
+                else:
+                    err("evidence", "page %s evidence %d: query '%s' not "
+                        "found verbatim in %s"
+                        % (p.get("id"), j, query[:120], sf))
+                    misses += 1
             else:
                 err("evidence", "page %s evidence %d: quote NOT found "
                     "verbatim in %s: '%s'"
@@ -321,6 +365,14 @@ def check(plan, parsed_dir, deck_dir, export_report_path, outdir,
     if not any(p.get("role") == "backup" for p in pages):
         warn("qa", "no backup pages: QA answers have no slide to fall "
              "back on")
+    for i, q in enumerate(qa):
+        ans = " ".join(q.get("answer_points") or [])
+        if not norm_ws(ans):
+            continue
+        if not NUM_RE.search(ans) and not any(
+                pid in ans for pid in ids) and "backup" not in ans.lower():
+            warn("qa", "qa %d: answer has no number or page reference - "
+                 "tie the answer to evidence" % i)
 
     # ---------------- deck ----------------
     if plan_only:
