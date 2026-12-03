@@ -109,9 +109,10 @@ quote 一律从 find_quote 的输出中选取，凭记忆写的引文是核对�
 
 按 `/app/work/talk_plan.json` 骨架填写（schema 与全部字段约定见
 `docs/deck_spec.md`；页序骨架可直接从
-`templates/narrative_patterns.md` 选一套按规定页数裁剪）。规划较大时
-分两步写：先写 goal/audience/constraints 与全部正文页，再写备答页与
-qa[]，避免单次输出截断。要点：
+`templates/narrative_patterns.md` 选一套按规定页数裁剪；每页内容质量
+对照 `docs/deck_spec.md` §9 的弱 vs 强示例，写完按 §9.1 朗读自查）。
+规划较大时分两步写：先写 goal/audience/constraints 与全部正文页，再
+写备答页与 qa[]，避免单次输出截断。要点：
 
 - `goal`：一句可检查的目标句；`report_type`：组会/答辩/评审/其他。
 - `audience`：`profile`/`prior_knowledge`/`concerns[]`/
