@@ -91,9 +91,10 @@ python3 scripts/build_result.py --case /input/case.json \
 
 - 修改脚本后必须复跑 `python3 scripts/selfcheck.py`（正例 + 13 类负例 +
   模板克隆路径 + 重复运行指纹，全绿才可交付）。
-- 版本：v1.4（2026-12）：公式/符号丢失检测（symbol_loss + U+FFFD 门禁）
-  与 snapshot_page 原页快照、材料图低清警告；异常处置对齐评分细则
-  （缺图/低清/公式丢失/模板冲突/字体/导出/超时）。
+- 版本：v1.5（2026-12）：extract_case 自动生成 digest.md（开篇 + 关键段
+  + 题注），规划先读摘要而非全文，进一步压缩模型预算并稳定规划质量。
+  v1.4：公式/符号丢失检测（symbol_loss + U+FFFD 门禁）与
+  snapshot_page 原页快照、材料图低清警告；异常处置对齐评分细则。
   v1.3：deck_spec 新增 §9 页面质量标准（弱 vs 强对照）与朗读自查，
   SKILL 规划步骤挂接质量门禁。
   v1.2：新增 find_quote 证据定位助手、check_deck --plan-only 快速验
