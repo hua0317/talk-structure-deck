@@ -53,7 +53,9 @@
 | `claim` | 本页唯一主张，一句话 ≤160 字符；title 页可空 |
 | `body[]` | ≤6 条，每条 ≤120 字符；只放必须上页的 |
 | `figure_refs[]` | 只能引用 captions.json 中存在的编号（Figure 2 / Table 1 / 图 3） |
-| `image` | 可选 {"path", "caption"}；只能指向材料实际提供的图文件 |
+| `image` | 可选 {"path", "caption"}；只能指向材料实际提供的图文件；宽度 <800px 会触发低清警告，此时优先改用快照 |
+| `snapshot_page` | 可选整数（1-based 源 PDF 页码）：把该论文页整页快照嵌入图表区，用于关键公式页、分辨率不足的原图等；注明来源页 |
+| `snapshot_source` | 可选：多 PDF 时指定快照来源文件名，默认第一份 source_material |
 | `evidence[]` | 每条 {source_file, locator, quote, strength}；quote 为来源全文逐字片段（核对逐字命中）；strength ∈ established / preliminary / inference / speculation |
 | `notes` | 讲稿要点 ≥30 字符：讲法、停顿、强调、翻页动作；不得与 body 复读 |
 | `time_sec` | 整数秒；备答页 0 |
@@ -83,6 +85,10 @@ backup 只能出现在末尾。title 恰好一页且在第一页。
 - 页面上每个数字必须在来源语料或案例约束中出现（核对脚本逐个数检查）；
 - 引用编号（Figure/Table/参考文献号）必须与题注清单一致，不得凭记忆
   编号；
+- **公式与特殊符号一律不转写**：PDF 抽取常丢失数学排版；页面上用
+  "式（3)，见原文 p.M"式引用表述，关键公式页用 `snapshot_page` 嵌入
+  原页快照；extract_case 检出符号丢失（U+FFFD/乱码）会在
+  summary.json 的 `symbol_loss` 中标记，含替换字符的页面无法通过核对；
 - 材料中相互矛盾的数值：以上页必要性最小的方式处理，并在
   `uncertainties` 说明取舍。
 
