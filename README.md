@@ -32,7 +32,8 @@ python3 scripts/extract_case.py --case /input/case.json --input /input \
     --outdir /app/work/parsed --output /app/output \
     --plan /app/work/talk_plan.json --answers /app/work/answers.json
 
-# 2) 按 docs/deck_spec.md 填写 /app/work/talk_plan.json（Agent 的核心工作）
+# 2) 按 docs/deck_spec.md 填写 /app/work/talk_plan.json（Agent 的核心工作；
+#    证据用 find_quote.py 定位逐字候选，写完后先 --plan-only 验规划）
 
 # 3) 建稿 → 导出 → 核对
 python3 scripts/build_deck.py --plan /app/work/talk_plan.json \
@@ -79,6 +80,7 @@ python3 scripts/build_result.py --case /input/case.json \
 - `SKILL.md`：Skill 本体（触发条件、标准流程、异常处置）。
 - `docs/deck_spec.md`：规划规范（字段、受控词表、听众画像、纪律）。
 - `docs/failure_analysis.md`：基础 Agent 高频失败 → 对策 → 核对。
+- `docs/case_walkthrough.md`：端到端合成走查案例与独立复跑方法。
 - `templates/`：规划骨架示例、四套听众叙事模板、交稿自查清单。
 - `examples/minimal_example.md`、`examples/gold_standard_page.md`：最小
   调用示例与页级金标准（示意输出均已标注）。
@@ -89,5 +91,7 @@ python3 scripts/build_result.py --case /input/case.json \
 
 - 修改脚本后必须复跑 `python3 scripts/selfcheck.py`（正例 + 13 类负例 +
   模板克隆路径 + 重复运行指纹，全绿才可交付）。
-- 版本：v1.1（2026-12）：新增论文原页快照嵌入（图表区三级回退）、
-  build_result glob 入包、核对修复两轮上限、约束键名变体解析。
+- 版本：v1.2（2026-12）：新增 find_quote 证据定位助手、check_deck
+  --plan-only 快速验规划、建稿后全件 XML 自校验、端到端走查案例。
+  v1.1：论文原页快照嵌入（图表区三级回退）、build_result glob 入包、
+  核对修复两轮上限、约束键名变体解析。
