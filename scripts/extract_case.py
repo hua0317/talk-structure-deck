@@ -319,6 +319,44 @@ def write_stub_result(case, outdir):
     write_json(os.path.join(outdir, "result.json"), final)
 
 
+HEAD_RE = re.compile(
+    r"^\s*(?:\d+(?:\.\d+)*[.、]?\s*)?"
+    r"(abstract|摘要|conclusions?|结论|limitations?|局限|"
+    r"discussion|讨论|results?|结果|methods?|方法)"
+    r"\b[:：.]?\s*$", re.IGNORECASE)
+
+
+def build_digest(sources_meta, captions, cap=24000):
+    """Assemble digest.md content: opening + key sections + captions."""
+    digest_parts = []
+    for s in sources_meta:
+        ft = s.get("fulltext")
+        if not ft:
+            continue
+        raw = read_text(ft, default="")
+        if not raw:
+            continue
+        base = os.path.basename(ft)
+        parts = ["# %s (%s)" % (base, s.get("file", ""))]
+        parts.append("## opening\n" + norm_ws(raw[:1500]))
+        lines = raw.splitlines()
+        taken = 0
+        for i, ln in enumerate(lines):
+            if HEAD_RE.match(ln) and taken < 4:
+                seg = "\n".join(lines[i:i + 40])[:1200]
+                parts.append("## section: %s\n%s"
+                             % (norm_ws(ln)[:60], norm_ws(seg)))
+                taken += 1
+        caps = captions.get(base) or []
+        if caps:
+            parts.append("## captions\n" + "\n".join(
+                "- %s (p%s): %s" % (c.get("label"), c.get("page"),
+                                    norm_ws(c.get("text", ""))[:200])
+                for c in caps))
+        digest_parts.append("\n\n".join(parts))
+    return "\n\n---\n\n".join(digest_parts)[:cap] if digest_parts else ""
+
+
 def main(argv):
     ap = argparse.ArgumentParser()
     ap.add_argument("--case", required=True)
@@ -429,6 +467,13 @@ def main(argv):
         "human_confirm": [],
         "notes": "",
         "change_log": []})
+
+    # digest: auto-extract abstract/conclusion/limitation sections plus the
+    # caption inventory per source, so the planner can draft the storyline
+    # from a few KB instead of scanning full texts (efficiency + stability)
+    digest = build_digest(sources_meta, captions)
+    if digest:
+        write_text(os.path.join(args.outdir, "digest.md"), digest)
 
     # symbol/formula loss scan: replacement chars or mojibake in the
     # extracted corpus mean equations/symbols did not survive extraction -
