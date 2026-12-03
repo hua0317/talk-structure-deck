@@ -108,7 +108,19 @@ python3 $SK/scripts/find_quote.py --parsed /app/work/parsed \
 ```
 
 quote 一律从 find_quote 的输出中选取，凭记忆写的引文是核对失败的首要
-原因。
+原因。**更省心的写法**：evidence 只给 `query`（一个你确信在原文中逐字
+出现的短短语，≥8 字符）而不给 `quote`，写完后跑一次解析把 query 换成
+逐字片段：
+
+```bash
+python3 $SK/scripts/resolve_quotes.py --plan /app/work/talk_plan.json \
+    --parsed /app/work/parsed
+```
+
+解析脚本把每条 `query` 换成原文中真实出现的逐字片段并补上 `locator`
+（页码），原始 query 保留在 `resolved_from_query` 字段以便复核。两种
+写法都允许：有把握就贴 `quote`（来自 find_quote 输出），没把握就给
+`query` 让脚本兜底。
 
 按 `/app/work/talk_plan.json` 骨架填写（schema 与全部字段约定见
 `docs/deck_spec.md`；页序骨架可直接从
@@ -125,9 +137,10 @@ quote 一律从 find_quote 的输出中选取，凭记忆写的引文是核对�
 - `pages[]`：每页七要素——`role`（受控词表）、`title`、**`claim`（唯一
   主张，一句话，≤160 字符）**、`body[]`（≤6 条、每条 ≤120 字符）、
   `figure_refs[]`（只能引用 captions.json 中存在的编号）、`evidence[]`
-  （每条 `{source_file, locator, quote, strength}`，**quote 为来源全文
-  中的逐字片段**，核对脚本做逐字命中，找不到即 error）、`notes`（讲法而
-  非页面复述：怎么开场、在哪停顿、强调什么、怎么翻页）、`time_sec`。
+  （每条 `{source_file, locator, quote|query, strength}`，**quote 为来源
+  全文中的逐字片段、query 为会在原文中逐字出现的短短语**——核对脚本做
+  逐字命中，两者都找不到即 error）、`notes`（讲法而非页面复述：怎么
+  开场、在哪停顿、强调什么、怎么翻页）、`time_sec`。
 - 叙事取舍写进 `body`/`notes` 时遵守结论强度匹配：材料是初步结果就用
   "初步表明"，不升级；材料未给出的数字、结论、比较一律不上页。
 - `qa[]`：≥3 条实质问答（覆盖机制、数据、对照、局限），每条
@@ -136,6 +149,24 @@ quote 一律从 find_quote 的输出中选取，凭记忆写的引文是核对�
 - 可选 `image`：材料提供了图文件（PNG/JPG）且该页要讲它时，给
   `{"path": "<绝对路径>", "caption": "..."}`，脚本按原比例嵌入；未提供
   图文件时不得编造图片，用图表占位框 + figure_refs。
+
+**一页的合格写法（合成示例，直接照这个粒度）**——这是"一页一个可讲的
+结论 + 可追溯证据 + 可讲的备注"的最小模板：
+
+```json
+{"id": "p04", "role": "result",
+ "title": "Yield", "claim": "Yield rises five-fold, to 18.2 mg/L.",
+ "body": ["Yield rises from 3.5 to 18.2 mg/L across three independent "
+          "preparations (Table 1)."],
+ "figure_refs": ["Table 1"],
+ "evidence": [{"source_file": "fulltext_1.md",
+               "query": "Yield rises from 3.5 to 18.2", "strength": "established"}],
+ "notes": "先报结果再指 Table 1；被问显著性时翻备答页 p08；此页 2:00。",
+ "time_sec": 120}
+```
+
+对照此模板自查：claim 能否脱稿一句话讲出？body 每条能否指到论文某页？
+notes 是否写清了"怎么讲、何时停、被问去哪"？
 
 ### 2.5 先验规划（便宜的关键一步）
 
@@ -214,6 +245,11 @@ build_deck → export_deck → check_deck；**同一 error 修复两轮仍未消
 结果。导出工具链整体缺失属于环境限制：保留 error 记录、status 记
 partial、uncertainties 说明。
 
+warning 与 error 不同：warning 是内容质量的改进建议（备注缺讲法动词、
+QA 无数字无页码、claim 措辞空洞、正文页无证据等），**不阻止通过**。
+error 全清、只剩 warning 时即可交付，时间充裕再按 warning 打磨，不要
+为消除 warning 而耗尽预算。
+
 ### 4.5 重复运行一致性（可靠性要求）
 
 同一案例多次运行必须产出**相同的页面集合、主张集合与证据集合**：以
@@ -226,7 +262,11 @@ talk_plan.json 为唯一事实来源，渲染阶段不得新增内容；以 chec
 ### 5. 组装结果
 
 在 `/app/work/answers.json` 骨架上填充 `result`。契约字段名以
-`/input/case.json` 的 `output_contract` 为准；常见映射：
+`/input/case.json` 的 `output_contract` 为准；**顶层 `evidence` /
+`sources` / `change_log` 不必手填**——build_result.py 会从
+materials.json / evidence_map.json / change_records.json 确定性回填
+（`--work` 指向 /app/work），避免漏填导致 result.json 出现空壳。常见
+映射：
 
 - 可编辑演示文件类字段（如 editable_deck）：说明 deck.pptx 的结构（页数、
   模板来源、备注与备答页），文件本体用 `--include` 随附；
@@ -246,6 +286,7 @@ talk_plan.json 为唯一事实来源，渲染阶段不得新增内容；以 chec
 ```bash
 python3 $SK/scripts/build_result.py --case /input/case.json \
     --answers /app/work/answers.json --outdir /app/output \
+    --work /app/work \
     --include /app/work/deck/deck.pptx \
     --include /app/work/deck/deck.pdf \
     --include "/app/work/deck/page-*.png" \
@@ -257,8 +298,10 @@ python3 $SK/scripts/build_result.py --case /input/case.json \
 ```
 
 契约字段会同时写入 result.json 顶层与 `result` 对象；`--include` 支持
-glob（逐页 PNG 预览必须入包，缺失时检查清单最后一项会拦下）。最后按
-`templates/checklist.md` 逐项自查。
+glob（逐页 PNG 预览必须入包，缺失时检查清单最后一项会拦下）。**status
+无需手填**：build_result 从 check_report.json 自动判定（核对通过含导出
+→ success；有剩余 error → partial 并列出）；手工设置的 failed/refused
+会被保留。最后按 `templates/checklist.md` 逐项自查。
 
 ## 异常处置
 
@@ -297,6 +340,8 @@ glob（逐页 PNG 预览必须入包，缺失时检查清单最后一项会拦�
 - `scripts/extract_case.py`：案例清点 + 来源全文/题注/模板信息提取 +
   约束解析 + stub result.json + 规划骨架。
 - `scripts/find_quote.py`：证据定位助手（逐字候选检索 + 引文命中验证）。
+- `scripts/resolve_quotes.py`：把 evidence 的 `query` 短短语解析为逐字
+  `quote` + `locator`（消除手工转写引文的失败率）。
 - `scripts/build_deck.py`：talk_plan.json → 模板克隆/默认建稿 → 可编辑
   PPTX（主张横幅、图表占位/嵌入、证据页脚、真实备注页、备答页）。
 - `scripts/export_deck.py`：PPTX → PDF → 逐页 PNG 探测链导出（soffice →
