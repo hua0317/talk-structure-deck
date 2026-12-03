@@ -477,6 +477,13 @@ def make_snapshotter(parsed_dir, outdir):
         pdf = ft2pdf.get(ft)
         if not pdf or not os.path.isfile(pdf):
             return None
+        png = _render(pdf, page_no)
+        if png:
+            return png, {"source_pdf": os.path.basename(pdf),
+                         "page": page_no, "ref": figure_ref}
+        return None
+
+    def _render(pdf, page_no):
         key = (pdf, page_no)
         if key not in cache:
             os.makedirs(snap_dir, exist_ok=True)
@@ -485,11 +492,30 @@ def make_snapshotter(parsed_dir, outdir):
                                   [:24], page_no))
             cache[key] = render_pdf_page(pdf, page_no, out)
         png = cache[key]
-        if png and os.path.isfile(png):
+        return png if png and os.path.isfile(png) else None
+
+    def snapshot_page(page_no, source=None):
+        """Render an explicit source PDF page (formula pages, full pages)."""
+        pdfs = [m["path"] for m in materials
+                if m.get("ext") == ".pdf" and m.get("role")
+                == "source_material"]
+        pdf = None
+        if source:
+            for p in pdfs:
+                if os.path.basename(p) == source:
+                    pdf = p
+                    break
+        if pdf is None and pdfs:
+            pdf = pdfs[0]
+        if not pdf or not isinstance(page_no, int) or page_no < 1:
+            return None
+        png = _render(pdf, page_no)
+        if png:
             return png, {"source_pdf": os.path.basename(pdf),
-                         "page": page_no, "ref": figure_ref}
+                         "page": page_no, "ref": "p.%d" % page_no}
         return None
 
+    snapshot.by_page = snapshot_page
     return snapshot
 
 
@@ -515,7 +541,7 @@ def frac(v, total):
 
 
 def build_page_shapes(page, idx, n_pages, sldsz, fonts, images_dir,
-                      media, lang, snapshot_fn=None):
+                      media, lang, snapshot_fn=None, warn_sink=None):
     latin, ea = fonts
     W, H = sldsz
     L = LABELS["zh" if lang == "zh-CN" else "en"]
@@ -550,8 +576,12 @@ def build_page_shapes(page, idx, n_pages, sldsz, fonts, images_dir,
     has_img = bool(page.get("image") and page["image"].get("path")
                    and os.path.isfile(page["image"]["path"]))
     snap = None
-    if not has_img and figrefs and snapshot_fn is not None:
-        snap = snapshot_fn(figrefs[0])
+    if not has_img and snapshot_fn is not None:
+        sp = page.get("snapshot_page")
+        if isinstance(sp, int) and sp >= 1:
+            snap = snapshot_fn.by_page(sp, page.get("snapshot_source"))
+        if snap is None and figrefs:
+            snap = snapshot_fn(figrefs[0])
     body_w = 0.60 if (has_img or snap or figrefs) else 0.925
     body_chars = sum(len(b) for b in body)
     bsz = 1400 if body_chars <= 420 else (1200 if body_chars <= 560 else 1100)
@@ -578,6 +608,12 @@ def build_page_shapes(page, idx, n_pages, sldsz, fonts, images_dir,
             wh = image_size(path)
             x, y, cx, cy = box
             if wh and wh[0] and wh[1]:
+                if wh[0] < 800 and warn_sink is not None:
+                    msg = ("low-resolution image (%dx%d px) on page %s: "
+                           "consider a paper-page snapshot instead"
+                           % (wh[0], wh[1], page.get("id")))
+                    warn_sink.append(msg)
+                    eprint("[build][warn] %s" % msg)
                 scale = min(cx / wh[0], cy / wh[1])
                 cx, cy = int(wh[0] * scale), int(wh[1] * scale)
                 x = box[0] + (box[2] - cx) // 2
@@ -746,12 +782,16 @@ def build(plan, parsed_dir, outdir):
         snapshot_fn = make_snapshotter(parsed_dir, outdir)
     snaps_used = []
     page_media_idx = []
+    page_warns = []
     for i, pg in enumerate(pages, start=1):
         img_rels = []
         mstart = len(media)
+        warns = []
         shapes = build_page_shapes(pg, i, len(pages), sldsz, fonts,
                                    img_rels, media, lang,
-                                   snapshot_fn=snapshot_fn)
+                                   snapshot_fn=snapshot_fn,
+                                   warn_sink=warns)
+        page_warns.append(warns)
         page_media_idx.append(list(range(mstart, len(media))))
         if any(s.startswith("FigureSnapshot") for s in
                re.findall(r'name="([^"]+)"', "".join(shapes))):
@@ -765,6 +805,7 @@ def build(plan, parsed_dir, outdir):
             "title": pg.get("title"), "claim": pg.get("claim"),
             "figure_refs": pg.get("figure_refs") or [],
             "images": [t for _r, t in img_rels],
+            "warnings": warns,
             "evidence": pg.get("evidence") or [],
             "time_sec": pg.get("time_sec") or 0})
 
@@ -778,6 +819,8 @@ def build(plan, parsed_dir, outdir):
         change["actions"].append(
             "embedded full-page paper snapshots for figure refs on pages: "
             + ", ".join(snaps_used))
+    for w in [w for ws in page_warns for w in ws]:
+        change["actions"].append("WARNING: " + w)
 
     if tentry and tentry.get("ok"):
         # ---------------- template clone mode ----------------
