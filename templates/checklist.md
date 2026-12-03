@@ -15,8 +15,10 @@
 - [ ] 每页恰一个 claim，页数与时长符合 case 约束
 - [ ] 每个 claim/数字/图表编号能在 parsed/fulltext_*.md 与
       captions.json 中找到（check_deck 已核对，抽查两页人工确认）
+- [ ] evidence 的 query 已跑 resolve_quotes.py 换成逐字 quote（或
+      直接贴 find_quote 输出的逐字引文）
 - [ ] 结论强度与材料一致（初步结果带"初步"）
-- [ ] 备注是讲稿而非页面复读；QA ≥3 条且 slide_ref 有效
+- [ ] 备注是讲稿而非页面复读（含讲法动词）；QA ≥3 条且 slide_ref 有效
 
 ## 模板与导出
 
