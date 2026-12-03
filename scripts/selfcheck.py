@@ -297,6 +297,18 @@ def main():
     record("template clone: rebuilt deck passes (mod exports)",
            not non_export, str(non_export[:2]))
 
+    # ---------- extract digest ----------
+    import extract_case
+    import json as _json
+    caps_fx = _json.load(open(os.path.join(parsed, "captions.json"),
+                              encoding="utf-8"))
+    digest = extract_case.build_digest(
+        [{"file": "paper.pdf",
+          "fulltext": os.path.join(parsed, "fulltext_1.md")}], caps_fx)
+    record("extract: digest has opening, sections and captions",
+           "staged dialysis" in digest and "## captions" in digest
+           and "Figure 1" in digest, str(len(digest)))
+
     # ---------- plan-only gate ----------
     rep = check_deck.check(good_plan(), parsed, deck_dir, None,
                            os.path.join(root, "check_planonly"),
