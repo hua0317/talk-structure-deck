@@ -8,7 +8,7 @@ runs the real build/check pipeline, and asserts:
 * positive: a compliant plan passes every check group except 'exports'
   when no office renderer exists on this machine (export success is
   asserted separately when soffice IS available);
-* negatives: 13 planted defects are each caught by the intended group;
+* negatives: 14 planted defects are each caught by the intended group;
 * template path: a deck built in scratch mode is then used as the
   template for a second build (clone/adapt path keeps master/theme and
   slide size).
@@ -243,6 +243,10 @@ def main():
         lambda p: p["pages"][3]["evidence"][0].__setitem__(
             "strength", "preliminary"),
         "evidence", "strength mismatch")
+    add("neg: symbol loss char on slide",
+        lambda p: p["pages"][1].__setitem__("title",
+                                            "Problem � garbled text"),
+        "deck", "U+FFFD")
 
     for name, fn, grp, needle in cases:
         plan = mutant(fn)
