@@ -325,6 +325,61 @@ def main():
                e["group"] == "evidence" for e in rep["errors"]),
            rep["status"])
 
+    # ---------- query-based evidence + content quality ----------
+    qp = good_plan()
+    for pg in qp["pages"]:
+        if pg["id"] == "p02":
+            pg["evidence"][0] = {"source_file": "fulltext_1.md",
+                                 "query": "staged dialysis protocol",
+                                 "strength": "established"}
+    rep, _ = run_check(qp, parsed, root, "query")
+    non_export = [e for e in rep["errors"] if e["group"] != "exports"]
+    record("evidence: query resolved to verbatim quote", not non_export,
+           str(non_export[:1]))
+    qbad = good_plan()
+    qbad["pages"][2]["evidence"][0] = {"source_file": "fulltext_1.md",
+                                       "query": "totally absent phrase",
+                                       "strength": "established"}
+    rep, _ = run_check(qbad, parsed, root, "querybad")
+    record("evidence: unresolvable query caught",
+           any(e["group"] == "evidence" for e in rep["errors"]),
+           str(groups(rep)))
+
+    # content-quality warnings (guide the agent, do not fail the gate)
+    cw = good_plan()
+    cw["pages"][2]["notes"] = "This page is about the method."
+    rep, _ = run_check(cw, parsed, root, "contentwarn")
+    record("content: notes without delivery verb flagged",
+           any("delivery verb" in w["msg"] for w in rep["warnings"]),
+           "warnings=%d" % len(rep["warnings"]))
+
+    # ---------- build_result auto-fill (self-contained result.json) -----
+    import build_result
+    wdir = os.path.join(root, "wrk")
+    write_json(os.path.join(wdir, "parsed", "materials.json"), [
+        {"rel": "paper.pdf", "path": "paper.pdf", "ext": ".pdf",
+         "role": "source_material"}])
+    write_json(os.path.join(wdir, "deck", "evidence_map.json"),
+               {"pages": [{"page_id": "p02", "claim": "x",
+                           "evidence": [{"source_file": "fulltext_1.md",
+                                         "locator": "p2",
+                                         "quote": "staged dialysis",
+                                         "strength": "established"}]}],
+                "qa": []})
+    write_json(os.path.join(wdir, "deck", "change_records.json"),
+               {"mode": "scratch_default", "template": None,
+                "fonts": {"latin": "Noto Sans"}})
+    write_json(os.path.join(wdir, "check", "check_report.json"),
+               {"status": "pass", "errors": []})
+    answers, auto = build_result._autofill({}, wdir)
+    record("result: sources/evidence/change_log auto-filled",
+           bool(answers.get("sources")) and bool(answers.get("evidence"))
+           and bool(answers.get("change_log")),
+           str(sorted(auto)))
+    record("result: status derived as success on gate pass",
+           answers.get("status") == "success",
+           str(answers.get("status")))
+
     # ---------- find_quote helper ----------
     import find_quote
     hits = find_quote.search(parsed, "staged dialysis", 3)
