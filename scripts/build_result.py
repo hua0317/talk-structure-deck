@@ -90,13 +90,86 @@ def inline_file_refs(result_fields, notes):
     return result_fields
 
 
-def build(case_path, answers_path, outdir, includes=None):
+def _autofill(answers, workdir):
+    """Deterministically fill top-level evidence/sources/change_log from the
+    pipeline artifacts so result.json stays self-contained even if the agent
+    under-fills answers.json. Never fabricates: every value is read from a
+    file the earlier deterministic stages actually wrote."""
+    autofilled = {}
+    if workdir and os.path.isdir(workdir):
+        mats = read_json(os.path.join(workdir, "parsed", "materials.json"),
+                         default=[]) or []
+        emap = read_json(os.path.join(workdir, "deck", "evidence_map.json"),
+                         default={}) or {}
+        crec = read_json(os.path.join(workdir, "deck", "change_records.json"),
+                         default={}) or {}
+        if not answers.get("sources") and mats:
+            answers["sources"] = [m.get("rel") or m.get("path")
+                                  for m in mats]
+            autofilled["sources"] = "from materials.json"
+        if not answers.get("evidence") and emap.get("pages"):
+            flat = []
+            for pg in emap["pages"]:
+                for ev in pg.get("evidence") or []:
+                    flat.append({
+                        "page_id": pg.get("page_id"),
+                        "claim": pg.get("claim"),
+                        "source_file": ev.get("source_file"),
+                        "locator": ev.get("locator"),
+                        "quote": ev.get("quote"),
+                        "strength": ev.get("strength"),
+                    })
+            if flat:
+                answers["evidence"] = flat
+                autofilled["evidence"] = "flattened from evidence_map.json"
+        if not answers.get("change_log") and crec:
+            answers["change_log"] = [{
+                "from": "change_records.json",
+                "mode": crec.get("mode"),
+                "template": crec.get("template"),
+                "fonts": crec.get("fonts"),
+                "figure_snapshots": crec.get("figure_snapshots"),
+                "deck_validation": (crec.get("deck_validation") or {})
+                                   .get("ok"),
+            }]
+            autofilled["change_log"] = "from change_records.json"
+        # Derive an honest status from the machine gate when the agent left
+        # the skeleton default ("partial"): check pass (incl. exports) ->
+        # success; otherwise keep partial with the residual errors.
+        crep = read_json(os.path.join(workdir, "check", "check_report.json"),
+                         default={}) or {}
+        if answers.get("status") in (None, "", "partial") and crep:
+            if crep.get("status") == "pass":
+                answers["status"] = "success"
+                autofilled["status"] = "derived success from check pass"
+            else:
+                answers["status"] = "partial"
+                if crep.get("errors"):
+                    answers.setdefault("uncertainties", []).append(
+                        "residual check errors: %s" % ", ".join(
+                            "%s:%s" % (e.get("group"),
+                                       e.get("msg", "")[:60])
+                            for e in crep["errors"][:5]))
+    if not answers.get("human_confirm"):
+        answers["human_confirm"] = [
+            "确认听众画像与时长页数符合实际汇报场合",
+            "确认页面措辞与讲者口径一致（叙事取舍最终以讲者为准）"]
+        autofilled["human_confirm"] = "default checklist"
+    if not answers.get("notes"):
+        answers["notes"] = ("Automatically assembled by talk-structure-deck "
+                            "pipeline (plan -> build -> export -> check).")
+        autofilled["notes"] = "default summary"
+    return answers, autofilled
+
+
+def build(case_path, answers_path, outdir, includes=None, workdir=None):
     case = read_json(case_path, default={}) or {}
     answers = read_json(answers_path, default={}) or {}
     case_id = (case.get("case_id") or case.get("id")
                or case.get("caseId") or "unknown_case")
     fields = contract_fields(case)
     notes = []
+    answers, autofilled = _autofill(answers, workdir)
     result_fields = inline_file_refs(dict(answers.get("result") or {}),
                                      notes)
     # case_id / status are top-level by design; mirror them into result{}
@@ -153,6 +226,7 @@ def build(case_path, answers_path, outdir, includes=None):
                             if answers_path else None,
             "inlined": [n for n in notes if n.startswith("field")],
             "copied_artifacts": copied,
+            "autofilled": autofilled,
         }],
     }
     # Hoist output_contract fields to the top level as well, so the
@@ -170,7 +244,7 @@ def build(case_path, answers_path, outdir, includes=None):
 
 
 def main(argv):
-    case = answers = outdir = None
+    case = answers = outdir = workdir = None
     includes = []
     for i, a in enumerate(argv):
         if a == "--case" and i + 1 < len(argv):
@@ -179,14 +253,17 @@ def main(argv):
             answers = argv[i + 1]
         elif a == "--outdir" and i + 1 < len(argv):
             outdir = argv[i + 1]
+        elif a == "--work" and i + 1 < len(argv):
+            workdir = argv[i + 1]
         elif a == "--include" and i + 1 < len(argv):
             includes.append(argv[i + 1])
     if not (case and answers and outdir):
         eprint("usage: python build_result.py --case case.json "
                "--answers answers.json --outdir /app/output "
-               "[--include file ...]")
+               "[--work /app/work] [--include file ...]")
         return 2
-    final, out_path = build(case, answers, outdir, includes=includes)
+    final, out_path = build(case, answers, outdir, includes=includes,
+                            workdir=workdir)
     eprint("[result] case_id=%s status=%s fields=%d uncertainties=%d "
            "-> %s" % (final["case_id"], final["status"],
                       len(final["result"]), len(final["uncertainties"]),
