@@ -1031,6 +1031,16 @@ def build(plan, parsed_dir, outdir):
     # that actually embeds media (material images and paper snapshots).
     _fix_image_rels(deck, page_media_idx, media)
 
+    # post-write self validation: re-open the package, parse every XML
+    # part, verify slide/notes counts - a broken package fails loudly here
+    validation = _validate_deck(deck, len(pages))
+    change["deck_validation"] = validation
+    if not validation["ok"]:
+        for p in validation["problems"]:
+            eprint("[build][FATAL] %s" % p)
+        raise SystemExit("[build] deck failed self-validation: %s"
+                         % "; ".join(validation["problems"][:3]))
+
     write_json(os.path.join(outdir, "deck_manifest.json"), {
         "deck": deck, "slide_size_emu": sldsz, "fonts": {"latin": latin,
         "ea": ea, "source": font_note}, "layout_used": layout_part,
@@ -1081,6 +1091,41 @@ def _fix_image_rels(deck, page_media_idx, media):
         for n in names:
             zout.writestr(n, data[n])
     shutil.move(tmp, deck)
+
+
+def _validate_deck(deck, expected_slides):
+    import xml.etree.ElementTree as ET
+    problems = []
+    try:
+        zf = zipfile.ZipFile(deck)
+        names = zf.namelist()
+        slides = [n for n in names
+                  if re.match(r"ppt/slides/slide\d+\.xml$", n)]
+        notes = [n for n in names
+                 if re.match(r"ppt/notesSlides/notesSlide\d+\.xml$", n)]
+        if len(slides) != expected_slides:
+            problems.append("slides=%d != planned %d"
+                            % (len(slides), expected_slides))
+        if len(notes) != expected_slides:
+            problems.append("notesSlides=%d != planned %d"
+                            % (len(notes), expected_slides))
+        for required in ("[Content_Types].xml", "ppt/presentation.xml",
+                         "ppt/_rels/presentation.xml.rels"):
+            if required not in names:
+                problems.append("missing part %s" % required)
+        bad = 0
+        for n in names:
+            if n.endswith((".xml", ".rels")):
+                try:
+                    ET.fromstring(zf.read(n))
+                except Exception as exc:
+                    bad += 1
+                    problems.append("XML parse failure %s: %s" % (n, exc))
+        zf.close()
+    except Exception as exc:
+        problems.append("package unreadable: %s" % exc)
+    return {"ok": not problems, "problems": problems,
+            "expected_slides": expected_slides}
 
 
 def main(argv):
