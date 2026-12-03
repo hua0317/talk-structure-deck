@@ -293,6 +293,33 @@ def main():
     record("template clone: rebuilt deck passes (mod exports)",
            not non_export, str(non_export[:2]))
 
+    # ---------- plan-only gate ----------
+    rep = check_deck.check(good_plan(), parsed, deck_dir, None,
+                           os.path.join(root, "check_planonly"),
+                           plan_only=True)
+    record("plan-only: compliant plan passes", rep["status"] == "pass",
+           rep["status"])
+    bad = good_plan()
+    bad["pages"][1]["evidence"][0]["quote"] = "not in the corpus at all"
+    rep = check_deck.check(bad, parsed, deck_dir, None,
+                           os.path.join(root, "check_planonly2"),
+                           plan_only=True)
+    record("plan-only: bad quote caught before build",
+           rep["status"] == "fail" and any(
+               e["group"] == "evidence" for e in rep["errors"]),
+           rep["status"])
+
+    # ---------- find_quote helper ----------
+    import find_quote
+    hits = find_quote.search(parsed, "staged dialysis", 3)
+    record("find_quote: search returns verbatim candidate",
+           bool(hits) and "staged dialysis protocol" in hits[0]["snippet"],
+           str(len(hits)))
+    record("find_quote: verify hit / miss",
+           find_quote.verify(parsed, "We introduce a staged dialysis "
+                             "protocol with 42 buffer transitions") == 0
+           and find_quote.verify(parsed, "definitely not in corpus") == 1)
+
     # export chain: only asserted when a renderer exists
     import export_deck
     if export_deck.find_soffice():
